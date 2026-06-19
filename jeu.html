@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>UV Catch : Mission Genève Plage</title>
+    <style>
+        body {
+            margin: 0;
+            background: #1a237e;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #ui {
+            width: 100%;
+            max-width: 400px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: white;
+            padding: 0 10px;
+            box-sizing: border-box;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 400px;
+            height: 550px;
+            background: linear-gradient(to bottom, #feb47b, #ff7e5f 40%, #2196f3 40%, #0d47a1 85%, #f0d399 85%);
+            border: 4px solid #fff;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+        }
+        #jet-deau {
+            position: absolute;
+            bottom: 15%;
+            left: 70%;
+            width: 8px;
+            height: 180px;
+            background: linear-gradient(to top, rgba(255,255,255,0.8), rgba(255,255,255,0));
+            border-radius: 50% 50% 0 0;
+            filter: blur(1px);
+            animation: pulse 2s infinite alternate;
+        }
+        @keyframes pulse {
+            0% { height: 170px; opacity: 0.7; }
+            100% { height: 190px; opacity: 0.9; }
+        }
+        #player {
+            position: absolute;
+            bottom: 40px;
+            left: 170px;
+            width: 60px;
+            height: 60px;
+            font-size: 45px;
+            text-align: center;
+            line-height: 60px;
+            z-index: 5;
+        }
+        .falling-item {
+            position: absolute;
+            width: auto;
+            height: 40px;
+            font-size: 35px;
+            text-align: center;
+            line-height: 40px;
+            z-index: 4;
+            white-space: nowrap;
+        }
+        .badge-danger {
+            font-size: 12px;
+            font-weight: bold;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 20px;
+            border: 2px solid white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+        }
+        .bg-uv { background: #e53935; }
+        .bg-cabine { background: #8e24aa; }
+        .bg-monoi { background: #6d4c41; }
+
+        #info-box {
+            width: 90%;
+            max-width: 380px;
+            height: 70px;
+            background: rgba(255, 255, 255, 0.95);
+            border: 3px solid #ff9800;
+            border-radius: 8px;
+            margin-top: 15px;
+            padding: 10px;
+            font-size: 14px;
+            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            color: #333;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2);
+            transition: border-color 0.2s;
+        }
+        #game-over-screen {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            color: white;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 10;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        button {
+            padding: 12px 25px;
+            font-size: 16px;
+            font-weight: bold;
+            background: #ff9800;
+            border: none;
+            border-radius: 25px;
+            cursor: pointer;
+            margin-top: 20px;
+            color: white;
+            box-shadow: 0 4px 0 #e65100;
+        }
+        button:active { transform: translateY(4px); box-shadow: none; }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div id="score-display">Score : 0</div>
+        <div id="lives-display">Peau : ❤️❤️❤️</div>
+    </div>
+
+    <div id="game-container">
+        <div id="jet-deau"></div>
+        <div id="player">🧴</div>
+        
+        <div id="game-over-screen">
+            <h2>Aïe ! Le capital soleil est épuisé !</h2>
+            <p id="final-score"></p>
+            <button onclick="resetGame()">Recommencer la mission</button>
+        </div>
+    </div>
+
+    <div id="info-box">Glisse ton doigt ou utilise la souris pour déplacer la crème 🧴 et intercepter les protections !</div>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const player = document.getElementById('player');
+        const scoreDisplay = document.getElementById('score-display');
+        const livesDisplay = document.getElementById('lives-display');
+        const infoBox = document.getElementById('info-box');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const finalScore = document.getElementById('final-score');
+
+        let score = 0;
+        let lives = 3;
+        let gameActive = true;
+        let items = [];
+        let gameSpeed = 3.5;
+        let spawnRate = 0.025;
+        let isDisplayLocked = false; // Verrou pour l'affichage des messages
+
+        const tips = {
+            "good": [
+                "Top ! Les vêtements anti-UV bloquent efficacement le rayonnement sans produit chimique !",
+                "Bien vu ! Le chapeau protège le visage, les oreilles et le cou.",
+                "Parfait ! Des lunettes de catégorie 3 ou 4 protègent tes yeux de la cataracte précoce.",
+                "Exactement ! L'ombre reste le meilleur refuge entre 11h et 15h."
+            ],
+            "bad": [
+                "Aïe ! Le soleil tape fort. Sans protection, le capital génétique de la peau trinque.",
+                "Faux ami ! L'huile de monoï accélère le brûlage de la peau, elle ne contient aucun filtre UV efficace !",
+                "Danger ! Les cabines de bronzage (UV artificiels) augmentent massivement le risque de mélanome. À boire au rayon des interdits !",
+                "Attention ! Même avec du vent ou de la fraîcheur, l'intensité des UV reste destructive."
+            ]
+        };
+
+        function moveHandler(clientX) {
+            if (!gameActive) return;
+            const rect = container.getBoundingClientRect();
+            let x = clientX - rect.left - 30;
+            if (x < 0) x = 0;
+            const maxX = rect.width - 60;
+            if (x > maxX) x = maxX;
+            player.style.left = x + 'px';
+        }
+
+        container.addEventListener('mousemove', (e) => moveHandler(e.clientX));
+        container.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            moveHandler(e.touches[0].clientX);
+        }, { passive: false });
+
+        function spawnItem() {
+            if (!gameActive) return;
+            if (Math.random() < spawnRate) {
+                const item = document.createElement('div');
+                item.classList.add('falling-item');
+                
+                const rand = Math.random();
+                if (rand < 0.40) {
+                    const goods = ["👒", "🕶️", "👕"];
+                    item.innerHTML = goods[Math.floor(Math.random() * goods.length)];
+                    item.dataset.type = "good";
+                } else if (rand < 0.65) {
+                    item.innerHTML = '<span class="badge-danger bg-uv">UV ☀️</span>';
+                    item.dataset.type = "bad";
+                } else if (rand < 0.85) {
+                    item.innerHTML = '<span class="badge-danger bg-cabine">CABINE UV</span>';
+                    item.dataset.type = "bad";
+                } else {
+                    item.innerHTML = '<span class="badge-danger bg-monoi">MONOÏ</span>';
+                    item.dataset.type = "bad";
+                }
+
+                item.style.top = '0px';
+                const maxSpawnX = container.getBoundingClientRect().width - 80;
+                item.style.left = Math.random() * maxSpawnX + 'px';
+                container.appendChild(item);
+                items.push(item);
+            }
+        }
+
+        function updateDisplayMessage(status, text) {
+            if (isDisplayLocked) return; // Si un message est verrouillé, on ignore le changement temporairement
+
+            infoBox.innerHTML = text;
+            infoBox.style.borderColor = (status === "good") ? "#4caf50" : "#f44336";
+            isDisplayLocked = true;
+
+            // Déverrouille l'affichage après 4 secondes (4000 ms)
+            setTimeout(() => {
+                isDisplayLocked = false;
+            }, 4000);
+        }
+
+        function updateItems() {
+            if (!gameActive) return;
+            const containerHeight = container.getBoundingClientRect().height;
+
+            for (let i = items.length - 1; i >= 0; i--) {
+                let item = items[i];
+                let top = parseFloat(item.style.top);
+                top += gameSpeed;
+                item.style.top = top + 'px';
+
+                if (top > containerHeight - 45) {
+                    item.remove();
+                    items.splice(i, 1);
+                    continue;
+                }
+
+                let itemLeft = parseFloat(item.style.left);
+                let playerLeft = parseFloat(player.style.left);
+                let playerTop = containerHeight - 100;
+
+                if (top > playerTop && top < playerTop + 40 && itemLeft > playerLeft - 50 && itemLeft < playerLeft + 50) {
+                    const type = item.dataset.type;
+                    
+                    if (type === "bad") {
+                        lives--;
+                        const randomBadMsg = tips["bad"][Math.floor(Math.random() * tips["bad"].length)];
+                        updateDisplayMessage("bad", "❌ " + randomBadMsg);
+                        updateUI();
+                        if (lives <= 0) endGame();
+                    } else {
+                        score += 10;
+                        const randomGoodMsg = tips["good"][Math.floor(Math.random() * tips["good"].length)];
+                        updateDisplayMessage("good", "✅ " + randomGoodMsg);
+                        updateUI();
+                        if (score % 60 === 0) gameSpeed += 0.4;
+                    }
+                    item.remove();
+                    items.splice(i, 1);
+                }
+            }
+        }
+
+        function updateUI() {
+            scoreDisplay.innerHTML = "Score : " + score;
+            livesDisplay.innerHTML = "Peau : " + "❤️".repeat(lives);
+        }
+
+        function endGame() {
+            gameActive = false;
+            finalScore.innerHTML = "Score final : " + score + " points.<br><br>Rappelez-vous : la peau n'oublie jamais les agressions des UV !";
+            gameOverScreen.style.display = 'flex';
+            items.forEach(item => item.remove());
+            items = [];
+        }
+
+        function resetGame() {
+            score = 0;
+            lives = 3;
+            gameSpeed = 3.5;
+            gameActive = true;
+            isDisplayLocked = false;
+            gameOverScreen.style.display = 'none';
+            infoBox.innerHTML = "Protégez votre peau ! Attrapez les bonus, évitez les pièges solaires.";
+            infoBox.style.borderColor = "#ff9800";
+            updateUI();
+        }
+
+        function gameLoop() {
+            spawnItem();
+            updateItems();
+            requestAnimationFrame(gameLoop);
+        }
+
+        gameLoop();
+    </script>
+</body>
+</html>
